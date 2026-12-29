@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   app:
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +46,7 @@ jobs:
             --target "$GITHUB_SHA" --title "Garderobe 1.0.${{ github.run_number }}" --notes "Automatisch gebaut."
 
   bilder:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
