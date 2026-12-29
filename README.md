@@ -15,7 +15,7 @@ Fotos und Kleiderdaten bleiben auf dem iPhone. Übertragen wird nur der auf rund
 Jede Änderung am Code baut unter «Actions» automatisch eine neue Version. Die fertige `Garderobe.ipa` liegt unter «Releases».
 Sie ist nicht unterschrieben und braucht ein Werkzeug wie SideStore oder Sideloadly.
 
-Quelle für SideStore: `https://github.com/BENUTZER/REPO/releases/latest/download/apps.json`
+Quelle für SideStore: `https://github.com/manuelguerra-blip/garderobe/releases/latest/download/apps.json`
 
 ## Aufbau
 
