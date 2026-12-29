@@ -24,9 +24,13 @@ enum Beispiel {
         d.einstellungen.festerOrt = Ort(name: "Zürich, Schweiz", breite: 47.37, laenge: 8.54)
         d.einstellungen.mitteilungen = true
         let heute = Tag.key(Date())
-        let w = (0..<8).map { i in
-            Wetter(tag: Tag.plus(heute, i), tempMin: 1 + Double(i % 3), tempMax: 7 + Double(i % 4), gefuehltMin: -2,
-                   gefuehltMax: 5 + Double(i % 3), regen: i % 3 == 1 ? 80 : 10, wind: 12, uv: 1, code: i % 3 == 1 ? 61 : 2)
+        var w: [Wetter] = []
+        for i in 0..<8 {
+            let nass = i % 3 == 1
+            let tief = Double(1 + i % 3)
+            let hoch = Double(7 + i % 4)
+            w.append(Wetter(tag: Tag.plus(heute, i), tempMin: tief, tempMax: hoch, gefuehltMin: tief - 3,
+                            gefuehltMax: hoch - 2, regen: nass ? 80 : 10, wind: 12, uv: 1, code: nass ? 61 : 2))
         }
         await schrank.beispiel(d, wetter: w)
         let e = Kofferplaner.planen(teile: d.teile, wetter: Array(w.prefix(4)), anlass: .freizeit, teilWert: [:],

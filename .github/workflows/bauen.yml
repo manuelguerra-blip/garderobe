@@ -58,10 +58,10 @@ jobs:
           unzip -q /tmp/xcodegen.zip -d /tmp
           /tmp/xcodegen/bin/xcodegen generate
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name'] and 'Pro' in x['name']][-1])")
-          xcrun simctl boot "$ID" || true
-          xcrun simctl bootstatus "$ID" -b
           xcodebuild -project Garderobe.xcodeproj -scheme Garderobe -configuration Debug \
             -destination "id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error:|BUILD"
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Garderobe.app
           mkdir -p bilder
           for i in 0 1 2 3; do
