@@ -1,0 +1,73 @@
+name: App bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bauen
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outfit-Logik testen
+        run: swift test
+      - name: Projekt erzeugen
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: App bauen (ohne Unterschrift)
+        run: |
+          set -o pipefail
+          xcodebuild -project Garderobe.xcodeproj -scheme Garderobe -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build | grep -E "error:|warning: unre|BUILD" 
+      - name: IPA verpacken
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Garderobe.app Payload/
+          zip -qry Garderobe.ipa Payload
+          python3 werkzeug/quelle.py "$GITHUB_REPOSITORY" "1.0.${{ github.run_number }}" Garderobe.ipa > apps.json
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" Garderobe.ipa apps.json \
+            --target "$GITHUB_SHA" --title "Garderobe 1.0.${{ github.run_number }}" --notes "Automatisch gebaut."
+
+  bilder:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bildschirmfotos im Simulator
+        run: |
+          set -eo pipefail
+          brew install xcodegen
+          xcodegen generate
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name'] and 'Pro' in x['name']][-1])")
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b
+          xcodebuild -project Garderobe.xcodeproj -scheme Garderobe -configuration Debug \
+            -destination "id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error:|BUILD"
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Garderobe.app
+          mkdir -p bilder
+          for i in 0 1 2 3; do
+            xcrun simctl launch --terminate-running-process "$ID" app.garderobe.schrank -beispiel $i
+            sleep 12
+            xcrun simctl io "$ID" screenshot "bilder/$i.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bilder
+          path: bilder
