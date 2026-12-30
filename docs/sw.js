@@ -9,7 +9,7 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys()
 
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/garantie/')) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || /\/(garantie|training)\//.test(u.pathname)) return;
   const fest = /\/(vendor|modell)\//.test(u.pathname);
   e.respondWith((async () => {
     const c = await caches.open(fest ? FEST : APP);
