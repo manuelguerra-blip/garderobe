@@ -3,6 +3,7 @@ name: App bauen
 on:
   push:
     branches: [main]
+    paths: ['App/**', 'Tests/**', 'Package.swift', 'project.yml', 'werkzeug/**', '.github/workflows/bauen.yml']
   workflow_dispatch:
 
 permissions:

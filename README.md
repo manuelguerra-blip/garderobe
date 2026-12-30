@@ -1,5 +1,9 @@
 # Garderobe
 
+**Web-App:** https://manuelguerra-blip.github.io/garderobe/ (Ordner `docs`, Lizenz AGPL-3.0, Tests: `node --test tests-web/logik.test.mjs`)
+
+Der Rest dieser Seite beschreibt die native iPhone-App.
+
 Eine iPhone-App, die deinen Kleiderschrank kennt und dir jeden Morgen drei Outfits passend zum Wetter vorschlägt.
 
 - **Fotos freistellen:** Hintergrund weg, Licht korrigiert, weicher Schatten. Alles auf dem iPhone, gratis.
