@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UEBUNGEN, MUSKELN, PLAENE } from '../docs/training/js/uebungen.js';
-import { Tag, maximum, rekorde, form, laune, punkte, serie, garminZaehlt, verlauf, sportart, volumen } from '../docs/training/js/logik.js';
+import { zeile as zeileVon, Tag, maximum, rekorde, form, laune, punkte, serie, garminZaehlt, verlauf, sportart, volumen } from '../docs/training/js/logik.js';
 
 const satz = (kg, wdh, ok = true) => ({ kg, wdh, ok });
 let nr = 0;
@@ -11,7 +11,7 @@ const garmin = (start, typ, dauer_min) => ({ start: `${start} 18:00:00`, typ, da
 
 test('Alle Übungen und Pläne sind gültig', () => {
   for (const u of Object.values(UEBUNGEN)) for (const m of [u.haupt, ...u.neben]) assert.ok(MUSKELN[m], `${u.name}: ${m}`);
-  for (const p of PLAENE) for (const u of p.uebungen) assert.ok(UEBUNGEN[u], u);
+  for (const p of PLAENE) for (const u of p.uebungen) assert.ok(UEBUNGEN[zeileVon(u).u], String(u));
 });
 test('Maximum nach Epley', () => {
   assert.equal(maximum(satz(100, 1)), 100);
@@ -65,4 +65,43 @@ test('Verlauf und Volumen zählen nur abgehakte Sätze', () => {
   const t = training('2026-12-20', { bankdruecken: [satz(50, 10), satz(50, 10, false)] });
   assert.equal(volumen(t), 500);
   assert.equal(verlauf([t], 'bankdruecken')[0].saetze.length, 1);
+});
+
+const { vorgabe, vorschlag, zeile, minuten } = await import('../docs/training/js/logik.js');
+const Z = { u: 'hipthrust', s: 3, von: 8, bis: 12, pause: 120 }, HT = UEBUNGEN.hipthrust, tag = '2026-12-30';
+const letzte = (datum, ...s) => ({ datum, saetze: s.map(([kg, wdh]) => satz(kg, wdh)) });
+test('Vorgabe: erst Wiederholungen, dann Gewicht', () => {
+  assert.deepEqual([65, 11], (({ kg, wdh }) => [kg, wdh])(vorgabe(HT, Z, letzte('2026-12-27', [65, 12], [65, 11], [65, 10]), 0, { tag })));
+  assert.deepEqual([70, 8], (({ kg, wdh }) => [kg, wdh])(vorgabe(HT, Z, letzte('2026-12-27', [65, 12], [65, 12], [65, 12]), 0, { tag })));
+  assert.equal(vorgabe(HT, Z, letzte('2026-12-27', [65, 12], [65, 12]), 0, { tag }).kg, 65);
+});
+test('Vorgabe: leichter nach Pause, bei tiefer Energie und beim Einstieg', () => {
+  const v = letzte('2026-11-27', [65, 12], [65, 12], [65, 12]);
+  assert.equal(vorgabe(HT, Z, v, 0, { tag }).kg, 57.5);
+  assert.ok(vorgabe(HT, Z, letzte('2026-12-27', [65, 12], [65, 12], [65, 12]), 0, { tag, leicht: true }).kg < 65);
+  assert.equal(vorgabe(HT, Z, null, 65, { tag }).kg, 57.5);
+  assert.equal(vorgabe(HT, Z, null, 0, { tag }).kg, undefined);
+});
+test('Kein Plan enthält Kreuzheben, Hip Thrust und Pull-Through sind immer in G', () => {
+  for (const p of PLAENE) for (const z of p.uebungen) assert.ok(!['rdl', 'kreuzheben'].includes(zeile(z).u));
+  const g = PLAENE.find(p => p.id === 'g').uebungen.map(z => zeile(z).u);
+  assert.ok(g.includes('hipthrust') && g.includes('pullthrough'));
+});
+test('Vorschlag: was gestern dran war, ruht. Kurze Zeit gibt kürzeres Training', () => {
+  const plan = id => PLAENE.find(p => p.id === id).uebungen.map(zeile), mach = (id, d) => training(d, Object.fromEntries(plan(id).map(z => [z.u, drei()])));
+  const o = { tag };
+  for (const id of ['g', 'p', 'f']) assert.notEqual(vorschlag(PLAENE, [mach(id, '2026-12-29')], [], [], o).plan.id, id);
+  const dreiTage = [mach('g', '2026-12-25'), mach('p', '2026-12-27'), mach('f', '2026-12-29')];
+  assert.equal(vorschlag(PLAENE, dreiTage, [], [], o).plan.id === 'f', false);
+  for (const zeit of [30, 45, 60]) for (const e of ['voll', 'tief']) assert.ok(minuten(vorschlag(PLAENE, [], [], [], { ...o, zeit, energie: e }).plan) <= zeit + 3, `${zeit} ${e}`);
+  assert.ok(vorschlag(PLAENE, [], [], [], { ...o, zeit: 30 }).plan.uebungen.length >= 3);
+  assert.equal(vorschlag(PLAENE, [], [], [], { ...o, energie: 'leer' }).plan.id, 'becken');
+  assert.equal(vorschlag(PLAENE, [], [], [], { ...o, ort: 'daheim' }).plan.id, 'zuhause');
+});
+test('Becken-Routine: kein Trainingstag, Beckenkippen kein Muskelreiz', () => {
+  const t = { ...training('2026-12-29', { beckenkippen: [{ wdh: 12, ok: true }], glutebridge: [{ wdh: 12, ok: true }] }), kurz: true };
+  const p = punkte([t], [], [], '2026-12-28');
+  assert.equal(p.tage, 0);
+  assert.equal(p.summe, 1);
+  assert.equal(laune([t], [], tag), 'fit');
 });

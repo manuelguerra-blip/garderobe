@@ -39,7 +39,7 @@ export function rekorde(trainings, eigene) {
     const jetzt = {};
     for (const e of t.uebungen) {
       const u = uebung(e.u, eigene), b = besterSatz(u, fertig(e));
-      if (b) jetzt[e.u] = Math.max(jetzt[e.u] || 0, wert(u, b));
+      if (b && !u.sanft) jetzt[e.u] = Math.max(jetzt[e.u] || 0, wert(u, b));
     }
     for (const [id, w] of Object.entries(jetzt)) {
       if (best[id] && w > best[id] * 1.001) aus[t.id].push(id);
@@ -78,7 +78,7 @@ function reize(trainings, garmin, eigene) {
   const l = [];
   for (const t of trainings) for (const e of t.uebungen) {
     const u = uebung(e.u, eigene), n = fertig(e).filter(s => !s.warm).length;
-    if (!n) continue;
+    if (!n || u.sanft) continue;
     l.push([t.datum, u.haupt, n]);
     for (const m of u.neben) l.push([t.datum, m, n * 0.4]);
   }
@@ -104,6 +104,8 @@ export const schnitt = f => Object.values(f).reduce((a, b) => a + b, 0) / Object
 export const RAENGE = [[0, 'Sofatiger'], [12, 'Stubentiger'], [28, 'Streuner'], [45, 'Jagdkater'], [62, 'Kraftkater'], [80, 'Löwenherz']];
 export const rang = f => { const s = schnitt(f), i = RAENGE.findLastIndex(r => s >= r[0]); return { name: RAENGE[i][1], naechster: RAENGE[i + 1]?.[1], fehlt: RAENGE[i + 1] ? Math.ceil(RAENGE[i + 1][0] - s) : 0 }; };
 
+// Kurze Routinen halten den Kater wach, zählen aber nicht als Trainingstag
+const voll = trainings => trainings.filter(t => !t.kurz);
 export const aktiveTage = (trainings, garmin) => [...new Set([...trainings.map(t => t.datum), ...garmin.filter(a => garminZaehlt(a, trainings)).map(garminTag)])].sort();
 export function laune(trainings, garmin, tag = Tag.heute()) {
   const letzter = aktiveTage(trainings, garmin).filter(d => d <= tag).pop(), n = letzter ? Tag.abstand(letzter, tag) : 99;
@@ -114,9 +116,9 @@ export function laune(trainings, garmin, tag = Tag.heute()) {
 // Zählt Einsatz, nicht Kraft: So ist ein Vergleich mit anderen fair. Die Obergrenzen belohnen kein Übertraining.
 export function punkte(trainings, garmin, eigene, montag = Tag.montag(Tag.heute())) {
   const ende = Tag.plus(montag, 6), drin = d => d >= montag && d <= ende, t = trainings.filter(x => drin(x.datum));
-  const saetze = t.reduce((a, x) => a + x.uebungen.reduce((b, e) => b + fertig(e).filter(s => !s.warm).length, 0), 0);
+  const saetze = t.reduce((a, x) => a + x.uebungen.reduce((b, e) => b + (uebung(e.u, eigene).sanft ? 0 : fertig(e).filter(s => !s.warm).length), 0), 0);
   const ausdauer = garmin.filter(a => drin(garminTag(a)) && garminZaehlt(a, trainings)).reduce((a, x) => a + x.dauer_min, 0);
-  const alle = rekorde(trainings, eigene), pr = t.reduce((a, x) => a + alle[x.id].length, 0), tage = aktiveTage(t, garmin.filter(a => drin(garminTag(a)))).length;
+  const alle = rekorde(trainings, eigene), pr = t.reduce((a, x) => a + alle[x.id].length, 0), tage = aktiveTage(voll(t), garmin.filter(a => drin(garminTag(a)))).length;
   const teile = [
     ['Trainingstage', tage, Math.min(4, tage) * 15, 60], ['Sätze', saetze, Math.min(40, saetze), 40],
     ['Minuten Ausdauer', Math.round(ausdauer), Math.min(30, Math.floor(ausdauer / 5)), 30], ['Neue Bestwerte', pr, Math.min(20, pr * 5), 20]
@@ -127,7 +129,7 @@ export function punkte(trainings, garmin, eigene, montag = Tag.montag(Tag.heute(
 // Wochen in Folge, in denen das Ziel erreicht wurde. Die laufende Woche zählt, sobald sie geschafft ist.
 export function serie(trainings, garmin, ziel, tag = Tag.heute()) {
   const w = {};
-  for (const d of aktiveTage(trainings, garmin)) w[Tag.montag(d)] = (w[Tag.montag(d)] || 0) + 1;
+  for (const d of aktiveTage(voll(trainings), garmin)) w[Tag.montag(d)] = (w[Tag.montag(d)] || 0) + 1;
   let m = Tag.montag(tag), n = 0;
   if ((w[m] || 0) >= ziel) n++;
   for (m = Tag.plus(m, -7); (w[m] || 0) >= ziel; m = Tag.plus(m, -7)) n++;
@@ -141,4 +143,52 @@ export function abzeichen(trainings, garmin, eigene, ziel) {
     ['Elefant', '6 Tonnen bewegt', v, 6], ['Blauwal', '150 Tonnen bewegt', v, 150], ['Überflieger', '10 Bestwerte', pr, 10],
     ['Dranbleiber', '4 Wochen Ziel erreicht', s, 4], ['Rundum stark', 'Alle Muskeln über 50', Math.min(...Object.values(f)), 50]
   ].map(([name, text, ist, soll]) => ({ name, text, ist: Math.min(ist, soll), soll, da: ist >= soll }));
+}
+
+// ---------- Trainingsplan ----------
+export const zeile = z => Array.isArray(z) ? { u: z[0], s: z[1], von: z[2], bis: z[3], pause: z[4] } : typeof z === 'string' ? { u: z } : z;
+export const zielText = (u, z) => z.s ? `${z.s} × ${z.von}–${z.bis}${u.art === 'z' ? ' s' : ''}` : '';
+const runden = kg => kg >= 20 ? Math.round(kg / 2.5) * 2.5 : Math.max(1, Math.round(kg));
+
+/**
+ * Vorgabe für heute. Zuerst mehr Wiederholungen, dann mehr Gewicht: Erst wenn alle Sätze das obere Ende
+ * erreichen, steigt das Gewicht. Nach drei Wochen Pause oder an müden Tagen wird es leichter.
+ */
+export function vorgabe(u, z, letzte, start, { leicht = false, tag = Tag.heute() } = {}) {
+  const alt = letzte?.saetze.filter(s => !s.warm) || [], lang = letzte && Tag.abstand(letzte.datum, tag) > 21;
+  if (!z.von) return {};
+  if (u.art !== 'g') {
+    const f = u.art === 'z' ? 'sek' : 'wdh', plus = u.art === 'z' ? 5 : 1, min = alt.length ? Math.min(...alt.map(s => s[f] || 0)) : 0;
+    return { [f]: !min || lang || leicht ? z.von : Math.max(z.von, Math.min(z.bis, min + plus)), ...(u.art === 'k' && { kg: alt.at(-1)?.kg || 0 }) };
+  }
+  if (!alt.length) return start ? { kg: runden(start * (leicht ? 0.8 : 0.9)), wdh: z.von, grund: `Zum Einstieg etwas leichter als deine ${zahl(start)} kg.` } : { wdh: z.von, grund: 'Wähle ein Gewicht, bei dem am Schluss noch 2 Wiederholungen möglich wären.' };
+  const kg = Math.max(...alt.map(s => s.kg || 0)), wdh = Math.min(...alt.filter(s => s.kg === kg).map(s => s.wdh));
+  if (leicht) return { kg: runden(kg * 0.85), wdh: z.von, grund: 'Heute leichter, weil deine Energie tief ist.' };
+  if (lang) return { kg: runden(kg * 0.9), wdh: z.von, grund: 'Nach der langen Pause etwas leichter.' };
+  if (alt.length >= z.s && alt.every(s => s.kg === kg && s.wdh >= z.bis)) {
+    const neu = kg + (['hipthrust', 'beinpresse'].includes(u.id) ? 5 : kg >= 20 ? 2.5 : 1);
+    return { kg: neu, wdh: z.von, grund: `Mehr Gewicht: Letztes Mal hast du alle Sätze mit ${z.bis} geschafft.` };
+  }
+  return { kg, wdh: Math.max(z.von, Math.min(z.bis, wdh + 1)), grund: `Gleiches Gewicht, bis alle Sätze ${z.bis} Wiederholungen haben.` };
+}
+
+export const minuten = p => Math.round((p.kurz ? 0 : 5) + p.uebungen.map(zeile).reduce((a, z) => a + (z.s || 3) * (45 + (z.pause || 60)) / 60 + 0.5, 0));
+
+/** Wählt das Training für heute: wenig trainierte Muskeln zuerst, was gestern dran war, darf ruhen. */
+export function vorschlag(plaene, trainings, garmin, eigene, { energie = 'normal', zeit = 60, ort = 'studio', tag = Tag.heute() } = {}) {
+  const hol = id => plaene.find(p => p.id === id);
+  if (energie === 'leer') return { plan: hol('becken'), leicht: true, grund: 'Deine Energie ist sehr tief. Heute reicht die kurze Becken-Routine oder ein Spaziergang.' };
+  const f = form(trainings, garmin, eigene, tag), frisch = {};
+  for (const [d, m, n] of reize(trainings, garmin, eigene)) { const a = Tag.abstand(d, tag); if (a >= 0 && a <= 1) frisch[m] = (frisch[m] || 0) + n; }
+  const muede = Object.keys(frisch).filter(m => frisch[m] >= 3), muskeln = p => [...new Set(p.uebungen.map(z => uebung(zeile(z).u, eigene)).filter(u => !u.sanft).map(u => u.haupt))];
+  const letztes = verlauf(trainings, 'hipthrust').at(-1), seitG = letztes ? Tag.abstand(letztes.datum, tag) : 10;
+  const note = p => { const m = muskeln(p); return m.reduce((a, x) => a + 100 - f[x] - (muede.includes(x) ? 80 : 0), 0) / m.length + (p.id === 'g' ? Math.min(20, seitG * 3) : 0); };
+  const plan = ort === 'daheim' ? hol('zuhause') : ['g', 'p', 'f'].map(hol).sort((a, b) => note(b) - note(a))[0];
+  let rest = zeit - 5;
+  const uebungen = plan.uebungen.map(zeile).map(z => energie === 'tief' ? { ...z, s: Math.max(2, z.s - 1), pause: z.pause + 30 } : z).filter((z, k) => { const m = z.s * (45 + z.pause) / 60 + 0.5; rest -= m; return k < 3 || rest >= 0; });
+  const schwach = muskeln(plan).sort((a, b) => f[a] - f[b])[0], ruhe = muede.filter(m => !muskeln(plan).includes(m)).map(m => MUSKELN[m]);
+  return {
+    plan: { ...plan, uebungen }, leicht: energie === 'tief',
+    grund: `${ort === 'daheim' ? 'Ganzer Körper ohne Geräte.' : `${MUSKELN[schwach]} ${['schultern', 'waden', 'beine'].includes(schwach) ? 'brauchen' : 'braucht'} gerade am meisten Training.`}${ort !== 'daheim' && ruhe.length ? ` Heute dürfen ruhen: ${ruhe.slice(0, 3).join(', ')}.` : ''}${energie === 'tief' ? ' Weil deine Energie tief ist, gibt es weniger Sätze, weniger Gewicht und längere Pausen.' : ''}`
+  };
 }

@@ -54,6 +54,7 @@ input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .uebung { background: var(--flaeche); border-radius: 18px; padding: 14px 14px 12px; margin-bottom: 14px; }
 .uebung header { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; } .uebung header > button:first-child { flex: 1; min-width: 0; min-height: 44px; }
 .uebung header b { display: block; font-size: 18px; line-height: 1.3; } .uebung header .rund { background: none; width: 44px; height: 44px; }
+.tippzeile { color: var(--leise); margin-bottom: 8px; } .umbruch { flex-wrap: wrap; margin-top: 8px; }
 .satz { display: grid; grid-template-columns: 26px minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) 50px; gap: 8px; align-items: center; padding: 4px 0; }
 .satz.eins { grid-template-columns: 26px minmax(0, 1.25fr) minmax(0, 2fr) 50px; }
 .satz.titel { font-size: 13px; color: var(--leise); } .satz.titel span:nth-child(n+3) { text-align: center; }

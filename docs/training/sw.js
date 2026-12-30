@@ -1,5 +1,5 @@
 // Offline nutzbar. Alles wird bei Internet aktualisiert.
-const APP = 'training-app-1', FEST = 'training-fest-1';
+const APP = 'training-app-2', FEST = 'training-fest-1';
 const DATEIEN = ['./', 'style.css', 'manifest.webmanifest', 'icon-180.png', 'js/app.js', 'js/logik.js', 'js/uebungen.js', 'js/kater.js', 'js/speicher.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())));
