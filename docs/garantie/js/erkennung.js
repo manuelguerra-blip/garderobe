@@ -116,7 +116,8 @@ function ausSpalten(z) {
 }
 function name(z) {
   const spalten = z.trim().split(/\s{2,}/).length > 1;
-  return putzen((spalten ? ausSpalten(z) : z.replace(/\s+\d{1,3}\s*(?:x|×|stk\.?|stück|pcs)\s*$/i, ''))
+  // Eine 1 am Ende ist die Menge. «AirPods Pro 3» behält seine Zahl
+  return putzen((spalten ? ausSpalten(z).replace(/\s1$/, '') : z.replace(/\s+\d{1,3}\s*(?:x|×|stk\.?|stück|pcs)\s*$/i, ''))
     .replace(/^\s*(?:pos\.?\s*)?\d{1,3}[.)]?\s+(?=\S)/i, '')                       // Positionsnummer
     .replace(/^\s*(?:\d{1,3}\s*)?(?:x|×|stk\.?|stück|pcs)\s+/i, '')                // Menge vorne
     .replace(/^\s*(?:art(?:ikel)?\.?-?\s*(?:nr\.?)?:?\s*)?(?=[\d.-]*\d{4})[\d.-]{5,}\s+/i, ''));  // Artikelnummer
