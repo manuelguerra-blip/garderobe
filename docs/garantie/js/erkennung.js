@@ -20,14 +20,14 @@ const HAENDLER = ['Digitec', 'Galaxus', 'Interdiscount', 'MediaMarkt', 'Media Ma
   'IKEA', 'Jumbo', 'Hornbach', 'Bauhaus', 'OBI', 'Do it + Garden', 'Micasa', 'Pfister', 'Conforama', 'Livique', 'Lumimart', 'Landi', 'Manor', 'Globus',
   'Apple', 'Amazon', 'Zalando', 'Decathlon', 'SportX', 'Ochsner Sport', 'Transa', 'Bächli', 'Veloplus', 'Canyon', 'Garmin', 'Nespresso', 'Dyson',
   'Swisscom', 'Sunrise', 'Salt', 'mobilezone', 'Steg Electronics', 'Conrad', 'Samsung', 'Sony', 'Bosch', 'Siemens', 'Miele', 'V-Zug', 'Electrolux',
-  'Aldi', 'Lidl', 'Denner', 'Otto\'s', 'Qualipet', 'Fielmann', 'Visilab', 'McOptic', 'Christ', 'Swatch'];
+  'Aldi', 'Lidl', 'Denner', 'Otto\'s', 'XXXLutz', 'Apfelkiste', 'FixPart', 'Qualipet', 'Fielmann', 'Visilab', 'McOptic', 'Christ', 'Swatch'];
 const MONATE = { jan: 1, feb: 2, mär: 3, mar: 3, mrz: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const ZAHLWORT = { ein: 1, eine: 1, einem: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, zehn: 10, zwölf: 12 };
 
 const GARANTIE = '(?:garantie|gew[äa]hrleistung|warranty|guarantee)';
 const DAUER = '(\\d{1,3}|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|zwölf)[\\s-]*(jahre?n?|j\\.|years?|ans?\\b|monate?n?|mt\\.?|mte\\.?|months?|mois)';
-const PREIS = /(?:CHF|EUR|Fr\.?|€)?\s*(-?\d{1,3}(?:['’`´ ]\d{3})+|-?\d+)[.,](\d{2}|[-–—]{1,2})(?=\s|$|[A-Z*])/gi;
-const KEIN_PRODUKT = /^\W*(vrg|v\.r\.g|inkl|exkl|bar\b|ref\b|aid\b|trx|netto|brutto)|\b(\w*total|\w*summe|gesamt\w*|\w*betrag|zwischen\w*|saldo|mwst|mehrwert\w*|m\.?w\.?st|ust\b|tva\b|vat\b|steuer(betrag|satz)?\b|versand\w*|porto|liefer\w*|fracht|rabatt|gutschein|gutschrift|bezahlt|zahlung\w*|zahlbar|\w*karte\s*(\d|x|\*|$)|twint|visa|mastercard|maestro|postcard|postfinance|rückgeld|retour|rundung\w*|gegeben|entsorgung\w*|recycling\w*|\w*gebühr\w*|iban|konto|punkte|cumulus|superc\w*|anzahlung|skonto|einzelpreis|kasse\b)/i;
+const PREIS = /(?:CHF|EUR|Fr\.?|€)?\s*(?<![\d.])(-?\d{1,3}(?:['’`´]\d{3})+|-?\d+)[.,](\d{2}|[-–—]{1,2})(?=\s|$|[A-Z*])(?!\s?(?:kg|g|mm|cm|m|km|w|wh|kwh|v|a|mah|gb|tb|l|ml|dl|zoll|%)(?![a-zäöü]))/gi;
+const KEIN_PRODUKT = /^\W*(vrg|v\.r\.g|inkl|exkl|bar\b|ref\b|aid\b|trx|netto|brutto)|\b(\w*total|\w*summe|gesamt\w*|\w*betrag|zwischen\w*|saldo|mwst|mehrwert\w*|m\.?w\.?st|ust\b|tva\b|vat\b|steuer(betrag|satz)?\b|versand\w*|porto|liefer\w*|fracht|rabatt|gutschein|gutschrift|bezahlt|zahlung\w*|zahlbar|\w*karte\s*(\d|x|\*|$)|twint|visa|mastercard|maestro|postcard|postfinance|rückgeld|retour|rundung\w*|gegeben|entsorgung\w*|recycling\w*|\w*gebühr\w*|iban|konto|punkte|cumulus|superc\w*|anzahlung|skonto|einzelpreis|kasse\b|\w*zuschlag|\w*gewicht)/i;
 
 function datum(j, m, t) {
   j = +j; m = +m; t = +t;
@@ -54,8 +54,9 @@ function monate(z) {
 }
 function garantieBis(z) {
   const m = z.match(new RegExp(`${GARANTIE}.{0,25}?\\b(?:bis|ende|endet|ablauf|until|gültig)\\b`, 'i'));
-  if (!m) return null;
-  return datumsangaben(z).find(d => d.von >= m.index + m[0].length - 1)?.k || null;
+  const alle = datumsangaben(z);
+  if (!m) return new RegExp(GARANTIE, 'i').test(z) && alle.length === 2 && alle[1].k > alle[0].k ? alle[1].k : null;
+  return alle.find(d => d.von >= m.index + m[0].length - 1)?.k || null;
 }
 
 function haendler(zeilen) {
@@ -74,7 +75,7 @@ function haendler(zeilen) {
   if (best) return best.name;
   for (const z of zeilen.slice(0, 25)) {
     const m = z.match(/([A-ZÄÖÜ][\wäöüéè&+.' -]{1,40}?\s(?:AG|GmbH|SA|Sàrl|KG|OHG|S\.A\.|Inc\.?|Ltd\.?))(?=\s|,|$)/);
-    if (m) return m[1].replace(/\s+/g, ' ').trim();
+    if (m && !/^(es|die|der|das|alle|für)\s/i.test(m[1])) return m[1].replace(/\s+/g, ' ').trim();
   }
   const w = ganz.match(/(?:www\.|https?:\/\/(?:www\.)?|@)([a-z0-9-]{3,30})\.(?:ch|com|de|shop|swiss|li|at)\b/i);
   if (w && !/gmail|bluewin|hotmail|outlook|gmx|icloud|swissonline/i.test(w[1])) return w[1][0].toUpperCase() + w[1].slice(1);
@@ -102,33 +103,49 @@ function kaufdatum(zeilen, heute) {
 
 const preise = z => [...z.matchAll(PREIS)].map(m => ({ wert: +(m[1].replace(/['’`´ ]/g, '') + '.' + (/\d/.test(m[2]) ? m[2] : '00')), von: m.index }));
 
+const putzen = z => z
+  .replace(/\s\d{7,}(?=\s|$)/g, ' ')                                                // Artikelnummer mitten im Text
+  .replace(/[|_*•]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,:;]+$/g, '').trim()
+  .replace(/^[a-zäöü](?=[a-zäöü])/, x => x.toUpperCase());                       // «iPhone» bleibt klein
+// Bei Tabellen mit Spalten: die Spalte mit dem meisten Text, ohne Artikelnummern, Mengen, Daten und Preise
+function ausSpalten(z) {
+  const l = z.split(/\s{2,}/).map(x => x.trim()).filter(x => x && !/^[\W\d]*$/.test(x) && !/^[A-Z]{1,5}-?[\d/-]{3,}$/.test(x)
+    && !/^\d+\s*(x|×|stk\.?|stück|pcs|pack)$/i.test(x) && !/^(CHF|EUR|Fr\.?)?\s*[\d'’.,]+\s*(CHF|EUR|%)?$/i.test(x) && !/^(CHF|EUR|Fr\.?)$/i.test(x) && !datumsangaben(x).length);
+  const n = x => (x.match(/[a-zäöüéè]/gi) || []).length;
+  return l.sort((a, b) => n(b) - n(a))[0] || '';
+}
 function name(z) {
-  return z
+  const spalten = z.trim().split(/\s{2,}/).length > 1;
+  return putzen((spalten ? ausSpalten(z) : z.replace(/\s+\d{1,3}\s*(?:x|×|stk\.?|stück|pcs)\s*$/i, ''))
     .replace(/^\s*(?:pos\.?\s*)?\d{1,3}[.)]?\s+(?=\S)/i, '')                       // Positionsnummer
-    .replace(/^\s*(?:\d{1,3}\s*(?:x|×|stk\.?|stück|pcs)\s+)/i, '')                 // Menge vorne
-    .replace(/^\s*(?:art(?:ikel)?\.?-?\s*(?:nr\.?)?:?\s*)?(?=[\d.-]*\d{4})[\d.-]{5,}\s+/i, '') // Artikelnummer
-    .replace(/^\s*\d{1,3}\s*(?:x|×|stk\.?|stück)?\s+(?=[A-ZÄÖÜ])/i, '')
-    .replace(/\s+\d{1,3}\s*(?:x|×|stk\.?|stück|pcs)?\s*$/i, '')                     // Menge hinten
-    .replace(/\s+\d{1,2}[.,]\d\s*%.*$/, '')
-    .replace(/[|_*•]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,:;-]+$/g, '').trim()
-    .replace(/^[a-zäöü](?=[a-zäöü])/, x => x.toUpperCase());                      // «iPhone» bleibt klein
+    .replace(/^\s*(?:\d{1,3}\s*)?(?:x|×|stk\.?|stück|pcs)\s+/i, '')                // Menge vorne
+    .replace(/^\s*(?:art(?:ikel)?\.?-?\s*(?:nr\.?)?:?\s*)?(?=[\d.-]*\d{4})[\d.-]{5,}\s+/i, ''));  // Artikelnummer
 }
 const istName = n => (n.match(/[a-zäöüéè]/gi) || []).length >= 4 && !KEIN_PRODUKT.test(n);
+
+const kuerzen = n => n.length <= 100 ? n : n.slice(0, 100).replace(/\s+\S*$/, '').replace(/[\s,–-]+(\d+)?$/, '');
 
 function produkte(zeilen) {
   const l = [];
   let zuEnde = false;
   zeilen.forEach((z, i) => {
-    if (/^\s*(total|gesamt|rechnungstotal|zu bezahlen|summe)\b/i.test(z) && l.length) zuEnde = true;
+    if (l.length && /^\s*(total|gesamt\w*|rechnungstotal|zu bezahlen|summe\w*|zwischensumme|steuersatz)(?![a-zäöü])/i.test(z)) zuEnde = true;
     const p = preise(z);
     if (zuEnde || !p.length || KEIN_PRODUKT.test(z.slice(0, p[0].von)) || /\b(total|mwst)\b/i.test(z)) return;
     const wert = p.at(-1).wert;
     if (wert <= 0) return;
-    let n = name(z.slice(0, p[0].von).replace(/\b(CHF|EUR|Fr\.?)\s*$/i, '')), von = i;
-    // Auf Kassenzetteln steht der Name oft eine Zeile über Menge und Preis
-    if (!istName(n) && i && !preise(zeilen[i - 1]).length) { n = name(zeilen[i - 1]); von = i - 1; }
+    let n = name(z), von = i;
+    // Einspaltige Zeile vom Kassenzettel: alles vor dem Preis
+    if (z.trim().split(/\s{2,}/).length < 2) n = name(z.slice(0, p[0].von).replace(/\b(CHF|EUR|Fr\.?)\s*$/i, ''));
+    // Manchmal steht der Name eine Zeile über Menge und Preis
+    if (!istName(n) && i && !preise(zeilen[i - 1]).length) { n = putzen(zeilen[i - 1].trim().split(/\s{2,}/)[0]); von = i - 1; }
     if (!istName(n) || datumsangaben(n).length) return;
-    l.push({ name: n.slice(0, 90), preis: wert, von, bis: i });
+    const naechste = zeilen[i + 1] || '', frei = !preise(naechste).length && !KEIN_PRODUKT.test(naechste);
+    // Umgebrochene Namen: offene Klammer oder Bindestrich am Zeilenende
+    if (frei && (n.split('(').length > n.split(')').length && naechste.includes(')') || /[-–]$/.test(n))) n = putzen(`${n} ${naechste.trim().split(/\s{2,}/)[0]}`.replace(/- (?=\S)/, m => /\d- $/.test(n + ' ') ? '-' : m));
+    // Nur ein Modellcode wie «L C1E - HL-LU»: Die Bezeichnung folgt darunter
+    else if (frei && !/[a-zäöü]{4}/i.test(n) && /^[a-zäöü]{4}/i.test(naechste.trim())) n = `${putzen(naechste.trim().split(/\s{2,}/)[0])} ${n}`;
+    l.push({ name: kuerzen(n), preis: wert, von, bis: i });
   });
   return l;
 }

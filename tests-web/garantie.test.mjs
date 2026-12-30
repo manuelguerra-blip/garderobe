@@ -66,3 +66,22 @@ test('Fristen', () => {
   assert.equal(ende(g), '2027-03-31'); assert.equal(mailTag(g), '2027-02-28'); assert.equal(rest(g, H), 91);
   assert.equal(Tag.tage('2026-03-28', '2026-03-30'), 2);
 });
+
+test('Spalten mit Artikelnummer, umgebrochener Name, Garantie als Zeitraum', () => {
+  const r = les(`Digitec Galaxus AG   www.digitec.ch
+Bestell- / Rechnungsdatum   09.09.2025   Max Muster
+Beschreibung   Artikelnummer   Versand   Menge   MwSt. Preis exkl. Preis inkl. Betrag exkl.   Betrag inkl.
+Garmin Venu 3 (45 mm, Polymer, ohne   37810504   10.09.2025   1   8.10%   301.57   326.00   301.57   326.00
+SIM)
+24 Monate Garantie (10.09.2025 - 10.09.2027)
+USB C Kabel (0.50 m, 100 W)   54691621   12.09.2025   1   8.10%   12.67   13.70   12.67   13.70
+Mindermengenzuschlag   12.09.2025   1   8.10%   4.53   4.90   4.53   4.90
+Gesamtbetrag   318.77   344.60
+09.09.2025 Zahlung geleistet   -344.60`);
+  assert.equal(r.kauf, '2025-09-09');
+  assert.deepEqual(r.produkte.map(p => [p.name, p.preis, p.bis]), [['Garmin Venu 3 (45 mm, Polymer, ohne SIM)', 326, '2027-09-10'], ['USB C Kabel (0.50 m, 100 W)', 13.7, null]]);
+});
+test('Name über der Preiszeile, Nummern und Gewichte sind keine Produkte', () => {
+  const r = les(`FixPart B.V.\nKvK: 731.974.16\nRechnungsdatum:   19. Januar 2026\nPos.   Artikelnummer Beschreibung   Anz.   Gesamt\nAPPLE AIRPODS PRO 3\n1   2283904   1   8.10%   169.00 CHF   169.00 CHF\nSeriennummer: SH920ABCDE1\nEinzelgewicht   0.09 Kg`);
+  assert.deepEqual(r.produkte.map(p => [p.name, p.preis, p.serie]), [['APPLE AIRPODS PRO 3', 169, 'SH920ABCDE1']]);
+});
