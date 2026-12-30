@@ -1,0 +1,28 @@
+name: Garantie-Erinnerung
+# Prüft jeden Morgen, welche Garantien in einem Monat ablaufen, und erstellt dafür eine Notiz.
+# GitHub schickt zu jeder Notiz automatisch eine E-Mail an den Besitzer dieser Ablage.
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  push:
+    paths: [test.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: erinnern
+
+jobs:
+  erinnern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/erinnern.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST: ${{ github.event_name == 'push' }}

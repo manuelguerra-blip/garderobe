@@ -430,7 +430,7 @@ async function verbinden(knopf) {
   if (!token) return sage('Bitte setze den Schlüssel ein.');
   knopf.disabled = true;
   sage('Verbindung wird geprüft', false);
-  const vorher = sich, probe = { repo, token, sha: null, bilder: {}, zuletzt: null, offen: true };
+  const vorher = sich, gleich = sich?.repo === repo ? sich : null, probe = { repo, token, sha: gleich?.sha || null, bilder: gleich?.bilder || {}, zuletzt: gleich?.zuletzt || null, offen: true };
   try {
     const s = new Sicherung(probe);
     await s.pruefen();
