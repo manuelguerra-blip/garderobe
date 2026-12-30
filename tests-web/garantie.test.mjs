@@ -91,3 +91,12 @@ test('E-Mail als PDF: Komma als Tausendertrennung, Name über zwei Zeilen', () =
   assert.equal(r.kauf, '2026-09-05');
   assert.deepEqual(r.produkte.map(p => [p.name, p.preis]), [['Classic Boxspringbett Ash Grey getrennt mit Matratzen', 5528], ['Fix-Molton DreamStyle', 145]]);
 });
+
+test('Belegnummer: nur echte Nummern', async () => {
+  const { nummer } = await import('../docs/garantie/js/erkennung.js');
+  assert.equal(nummer('Kaufbeleg / Rechnung Auftrag 213367000\nAuftragsnummer Galaxus\nRechnungsnummer\nMwSt-Nr. CHE-109'), '213367000');
+  assert.equal(nummer('Rechnungsnummer   Onlinebestellnummer\nCH   B001260000200000   341700000'), 'B001260000200000');
+  assert.equal(nummer('Bestellung Nr.: 1118900000'), '1118900000');
+  assert.equal(nummer('BESTELLUNG #44000'), '44000');
+  assert.equal(nummer('Auftragsnummer Galaxus'), '');
+});

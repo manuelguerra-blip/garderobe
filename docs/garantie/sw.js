@@ -1,5 +1,5 @@
 // Offline nutzbar. Texterkennung und PDF-Leser bleiben gespeichert, der Rest wird bei Internet aktualisiert.
-const APP = 'garantie-app-1', FEST = 'garantie-fest-1';
+const APP = 'garantie-app-2', FEST = 'garantie-fest-1';
 const DATEIEN = ['./', 'style.css', 'manifest.webmanifest', 'icon-180.png', 'js/app.js', 'js/erkennung.js', 'js/beleg.js', 'js/speicher.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())));

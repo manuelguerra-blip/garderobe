@@ -154,6 +154,13 @@ function produkte(zeilen) {
   return l;
 }
 
+// Rechnungs- oder Auftragsnummer: immer mit Ziffern, sonst ist es nur die nächste Beschriftung.
+// Digitec Galaxus schreibt «Rechnung Auftrag 123», MediaMarkt setzt die Nummer unter die Beschriftung.
+export const nummer = text => (text.match(/rechnung[ \t]+auftrag[ \t]+(\d{5,})/i)
+  || text.match(/(?:rechnungs?|beleg|quittungs?|auftrags?|bestell(?:ung)?)[ \t-]*(?:nr\.?|nummer|no\.?)[ \t:.#]*((?=[A-Z\/-]*\d)[A-Z0-9][A-Z0-9\/-]{3,20})/i)
+  || text.match(/rechnungsnummer[^\n]*\n[^\n]*?\b([A-Z]{0,3}\d{6,})\b/i)
+  || text.match(/bestellung[ \t]*#[ \t]*(\d{4,})/i))?.[1] || '';
+
 /**
  * @param {string} text Text des Belegs
  * @returns {{haendler, kauf, nr, produkte: [{name, preis, monate, bis, grundlage, serie}]}}
@@ -185,7 +192,7 @@ export function auslesen(text, heute = Tag.heute()) {
     const bis = p.bisDatum || (p.monate ? null : allg.bis), m = p.monate || allg.monate;
     return { name: p.name, preis: p.preis, serie: p.serie || (l.length < 2 ? allg.serie : ''), monate: m || 24, bis, grundlage: bis || m ? 'beleg' : 'gesetz' };
   };
-  const nr = text.match(/(?:rechnungs?|beleg|quittungs?|auftrags?|bestell)[\s-]*(?:nr\.?|nummer|no\.?)[\s:.#]*([A-Z0-9][A-Z0-9\/-]{3,20})/i)?.[1] || '';
+  const nr = nummer(text);
   return { haendler: haendler(zeilen), kauf, nr, produkte: (l.length ? l : [{ name: '', preis: null }]).map(fertig) };
 }
 
