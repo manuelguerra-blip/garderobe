@@ -80,6 +80,10 @@ async function fotosNachladen(in_ = document) {
 }
 
 // ---------- Wetter und Tagespläne ----------
+// Um 5 Uhr beginnt der neue Outfit-Tag: Ab dann zählt nur eine Vorhersage, die nach 5 Uhr geladen wurde.
+const TAGESBEGINN = 5;
+const nachFuenf = () => new Date().getHours() >= TAGESBEGINN;
+const frisch = () => !nachFuenf() || (D.wetterZeit || 0) >= new Date().setHours(TAGESBEGINN, 0, 0, 0);
 const ort = () => D.einst.ort || D.einst.letzterOrt;
 const neuerPlan = (w, anlass, runde = 0, geplant) => ({
   tag: w.tag, wetter: w, anlass, runde,
@@ -91,7 +95,7 @@ function planen(wetter) {
   for (const w of wetter ?? Object.values(D.plaene).map(p => p.wetter).sort((a, b) => a.tag < b.tag ? -1 : 1)) {
     if (w.tag < heute) continue;
     const alt = D.plaene[w.tag];
-    // Einmal gesehene Vorschläge für heute und eigene Änderungen bleiben stehen
+    // Die Vorschläge von heute (ab 5 Uhr) und eigene Änderungen bleiben stehen
     if (alt?.outfits.length && (alt.fix || alt.gesehen === heute && w.tag === heute)) alt.wetter = w;
     else D.plaene[w.tag] = neuerPlan(w, alt?.anlass || (Tag.wochenende(w.tag) ? 'freizeit' : 'arbeit'), alt?.runde, geplant);
     D.plaene[w.tag].outfits[0]?.teile.forEach(id => geplant.add(id));
@@ -101,9 +105,9 @@ function planen(wetter) {
 }
 
 async function wetterHolen(erzwingen) {
-  if (wetterLaedt || (!erzwingen && Date.now() - wetterStand < 18e5)) return;
+  if (wetterLaedt || (!erzwingen && frisch() && Date.now() - wetterStand < 18e5)) return;
   wetterLaedt = true;
-  if (!D.plaene[Tag.heute()]) zeichnen();
+  if (ansicht === 'heute' && (!D.plaene[Tag.heute()] || !frisch())) zeichnen();
   if (!D.einst.ort) {
     const o = await standort();
     if (o) D.einst.letzterOrt = o;
@@ -111,7 +115,7 @@ async function wetterHolen(erzwingen) {
   if (ort()) {
     try {
       const w = await vorhersage(ort());
-      wetterStand = Date.now();
+      wetterStand = D.wetterZeit = Date.now();
       wetterFehler = false;
       planen(w);
     } catch { wetterFehler = true; }
@@ -206,12 +210,13 @@ const SEITEN = {
     const tage = Object.keys(D.plaene).filter(k => k >= heute).sort(), p = D.plaene[tag];
     const kopf = `<div class="kopf"><h1>${tag === heute ? 'Heute' : esc(Tag.lang(tag))}</h1>${p?.outfits.length ? `<button class="rund" data-a="neu" aria-label="Neue Vorschläge">${i('neu')}</button>` : ''}</div>`;
     if (!D.teile.length) return kopf + leer('schrank', 'Willkommen in deiner Garderobe', 'Erfasse zuerst ein paar Kleidungsstücke. Ab einem Oberteil und einer Hose bekommst du jeden Tag drei Outfits passend zum Wetter.', (istIos && !alsApp ? homeHinweis() : '') + '<button class="knopf" data-a="erfassen">Erstes Teil erfassen</button><button class="knopf zweit" data-a="sicherung">Sicherung zurückholen</button>');
+    if (wetterLaedt && tag === heute && !frisch()) return kopf + '<div class="warten"><div class="kreis"></div><p>Deine drei Outfits für heute werden zusammengestellt</p></div>';
     if (!p) {
       if (wetterLaedt) return kopf + '<div class="warten"><div class="kreis"></div><p>Wetter wird geladen</p></div>';
       return kopf + leer('ort', 'Wetter fehlt', ort() ? 'Das Wetter liess sich nicht laden. Prüfe die Internetverbindung.' : 'Erlaube den Standort oder wähle einen festen Ort.',
         '<button class="knopf" data-a="wetter">Nochmals versuchen</button><button class="knopf zweit" data-a="ortwahl">Ort wählen</button>');
     }
-    if (tag === heute && p.outfits.length && p.gesehen !== heute) { p.gesehen = heute; merken(); }
+    if (tag === heute && p.outfits.length && p.gesehen !== heute && nachFuenf() && frisch()) { p.gesehen = heute; merken(); }
     const w = p.wetter, tipp = hinweis(w, D.einst.haut), f = fehlend(D.teile, p.anlass);
     return kopf + `<div class="reihe">${tage.map(t => druck(t === tag, `data-a="tag" data-v="${t}"`, t === heute ? 'Heute' : esc(Tag.kurz(t)))).join('')}</div>
       <div class="wetter">${wsym(w)}<b>${rund(w.tMin)}° bis ${rund(w.tMax)}°</b><span class="leise klein">${wettertext(w)}, gefühlt ${rund(w.gMin)}° bis ${rund(w.gMax)}°</span>${tipp ? `<span class="tipp">${tipp}</span>` : ''}${wetterFehler ? '<span class="tipp leise">Ohne Internet: Das ist die letzte bekannte Vorhersage.</span>' : ''}</div>
@@ -246,8 +251,6 @@ const SEITEN = {
       <p style="margin-top:14px"><button class="knopf zweit" data-a="jetztsichern">Jetzt sichern</button><button class="knopf zweit" data-a="sicherung">Verbindung ändern</button></p>`
       : `<p class="leise" style="margin:6px 0 14px">Sichert Kleider, Bilder und Reisen automatisch in deine private GitHub-Ablage. Auf einem neuen iPhone holst du alles mit einem Tippen zurück.</p><button class="knopf" data-a="sicherung">Automatische Sicherung einrichten</button>`}
       <details style="margin-top:14px"><summary>Sicherungsdatei von Hand</summary><p style="margin-bottom:14px"><button class="knopf zweit" data-a="datei">Sicherungsdatei speichern</button></p><p style="margin-bottom:18px"><label class="knopf zweit">Sicherungsdatei laden<input type="file" accept=".json,application/json" data-c="dateiladen"></label></p></details></section>
-    <section class="block"><h2>Jeden Morgen erinnern</h2><p class="leise">Die App «Kurzbefehle» auf deinem iPhone schickt dir zur gewünschten Zeit eine Mitteilung.</p>
-      <details><summary>So richtest du es ein</summary><ol><li>Öffne die App <b>Kurzbefehle</b> und tippe unten auf <b>Automation</b>.</li><li>Tippe auf <b>+</b> und wähle <b>Tageszeit</b>.</li><li>Stell 06:00 ein, wähle <b>Wöchentlich</b> mit Montag bis Freitag und <b>Sofort ausführen</b>.</li><li>Füge die Aktion <b>Mitteilung anzeigen</b> hinzu, zum Beispiel mit dem Text «Deine Outfits sind bereit».</li><li>Wiederhole das für Samstag und Sonntag um 10:00.</li></ol></details></section>
     <section class="block"><h2>Wetter und Stil</h2>${schalter('Aktueller Standort', 'gps', !e.ort)}
       ${e.ort ? `<button class="zeile" data-a="ortwahl"><span>Ort</span><span class="leise">${esc(e.ort.name)}</span></button>` : ''}
       ${schalter('Farben für Hauttyp 1', 'haut', e.haut)}<p class="leise klein">Bevorzugt tiefe, klare Farben nahe am Gesicht und erinnert ab UV-Index 3 an Sonnenschutz.</p>
@@ -644,6 +647,12 @@ document.addEventListener('visibilitychange', () => {
   wetterHolen();
   if (sich?.offen) sichern();
 });
+// Bleibt die App über Nacht offen, kommen die neuen Outfits von selbst
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || blatt.open || !D.teile.length) return;
+  if (tag < Tag.heute()) { tag = Tag.heute(); if (ansicht === 'heute') zeichnen(); }
+  if (!frisch()) wetterHolen();
+}, 6e4);
 addEventListener('online', () => { wetterHolen(wetterFehler); if (sich?.offen) sichern(); });
 
 // ---------- Start ----------
