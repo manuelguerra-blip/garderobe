@@ -26,7 +26,7 @@ const ZAHLWORT = { ein: 1, eine: 1, einem: 1, zwei: 2, drei: 3, vier: 4, fünf: 
 
 const GARANTIE = '(?:garantie|gew[äa]hrleistung|warranty|guarantee)';
 const DAUER = '(\\d{1,3}|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|zwölf)[\\s-]*(jahre?n?|j\\.|years?|ans?\\b|monate?n?|mt\\.?|mte\\.?|months?|mois)';
-const PREIS = /(?:CHF|EUR|Fr\.?|€)?\s*(?<![\d.])(-?\d{1,3}(?:['’`´]\d{3})+|-?\d+)[.,](\d{2}|[-–—]{1,2})(?=\s|$|[A-Z*])(?!\s?(?:kg|g|mm|cm|m|km|w|wh|kwh|v|a|mah|gb|tb|l|ml|dl|zoll|%)(?![a-zäöü]))/gi;
+const PREIS = /(?:CHF|EUR|Fr\.?|€)?\s*(?<![\d.])(-?\d{1,3}(?:['’`´]\d{3})+|-?\d{1,3}(?:,\d{3})+(?=\.)|-?(?<!\d,)\d+)[.,](\d{2}|[-–—]{1,2})(?=\s|$|[A-Z*])(?!\s?(?:kg|g|mm|cm|m|km|w|wh|kwh|v|a|mah|gb|tb|l|ml|dl|zoll|%)(?![a-zäöü]))/gi;
 const KEIN_PRODUKT = /^\W*(vrg|v\.r\.g|inkl|exkl|bar\b|ref\b|aid\b|trx|netto|brutto)|\b(\w*total|\w*summe|gesamt\w*|\w*betrag|zwischen\w*|saldo|mwst|mehrwert\w*|m\.?w\.?st|ust\b|tva\b|vat\b|steuer(betrag|satz)?\b|versand\w*|porto|liefer\w*|fracht|rabatt|gutschein|gutschrift|bezahlt|zahlung\w*|zahlbar|\w*karte\s*(\d|x|\*|$)|twint|visa|mastercard|maestro|postcard|postfinance|rückgeld|retour|rundung\w*|gegeben|entsorgung\w*|recycling\w*|\w*gebühr\w*|iban|konto|punkte|cumulus|superc\w*|anzahlung|skonto|einzelpreis|kasse\b|\w*zuschlag|\w*gewicht)/i;
 
 function datum(j, m, t) {
@@ -101,7 +101,7 @@ function kaufdatum(zeilen, heute) {
   return best && best.p > -10 ? best.k : null;
 }
 
-const preise = z => [...z.matchAll(PREIS)].map(m => ({ wert: +(m[1].replace(/['’`´ ]/g, '') + '.' + (/\d/.test(m[2]) ? m[2] : '00')), von: m.index }));
+const preise = z => [...z.matchAll(PREIS)].map(m => ({ wert: +(m[1].replace(/['’`´ ,]/g, '') + '.' + (/\d/.test(m[2]) ? m[2] : '00')), von: m.index }));
 
 const putzen = z => z
   .replace(/\s\d{7,}(?=\s|$)/g, ' ')                                                // Artikelnummer mitten im Text
@@ -141,6 +141,9 @@ function produkte(zeilen) {
     // Manchmal steht der Name eine Zeile über Menge und Preis
     if (!istName(n) && i && !preise(zeilen[i - 1]).length) { n = putzen(zeilen[i - 1].trim().split(/\s{2,}/)[0]); von = i - 1; }
     if (!istName(n) || datumsangaben(n).length) return;
+    // Beginnt der Name klein, gehört die Zeile darüber dazu
+    if (von === i && i && /^[a-zäöü]{3}/.test(z.trim()) && !preise(zeilen[i - 1]).length) { n = putzen(`${zeilen[i - 1].trim()} ${z.trim().split(/\s{2,}/)[0]}`); von = i - 1; }
+    n = n.replace(/\s*[×x]\s*\d*$/, '');
     const naechste = zeilen[i + 1] || '', frei = !preise(naechste).length && !KEIN_PRODUKT.test(naechste);
     // Umgebrochene Namen: offene Klammer oder Bindestrich am Zeilenende
     if (frei && (n.split('(').length > n.split(')').length && naechste.includes(')') || /[-–]$/.test(n))) n = putzen(`${n} ${naechste.trim().split(/\s{2,}/)[0]}`.replace(/- (?=\S)/, m => /\d- $/.test(n + ' ') ? '-' : m));
@@ -156,6 +159,8 @@ function produkte(zeilen) {
  * @returns {{haendler, kauf, nr, produkte: [{name, preis, monate, bis, grundlage, serie}]}}
  */
 export function auslesen(text, heute = Tag.heute()) {
+  // Hinweise von Outlook für blockierte Bilder in ausgedruckten E-Mails
+  text = text.replace(/Das automatische Herunterladen dieses Bilds aus|dem Internet wurde aus Datenschutzgründen v ?on|Microsoft Office v ?erhindert\./g, '');
   const zeilen = text.split(/\r?\n/).map(z => z.replace(/\t/g, '  ').trimEnd()).filter(z => z.trim());
   const kauf = kaufdatum(zeilen, heute), l = produkte(zeilen);
   const angabe = z => ({ monate: monate(z), bis: garantieBis(z), serie: z.match(/(?:s\/n|serien?-?\s?(?:nr\.?|nummer)|serial(?:\s?(?:no\.?|number))?|imei)[\s:.#]*([A-Z0-9][A-Z0-9\/-]{5,24})/i)?.[1] || '' });

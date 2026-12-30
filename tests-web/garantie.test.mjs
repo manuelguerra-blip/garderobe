@@ -85,3 +85,9 @@ test('Name über der Preiszeile, Nummern und Gewichte sind keine Produkte', () =
   const r = les(`FixPart B.V.\nKvK: 731.974.16\nRechnungsdatum:   19. Januar 2026\nPos.   Artikelnummer Beschreibung   Anz.   Gesamt\nAPPLE AIRPODS PRO 3\n1   2283904   1   8.10%   169.00 CHF   169.00 CHF\nSeriennummer: SH920ABCDE1\nEinzelgewicht   0.09 Kg`);
   assert.deepEqual(r.produkte.map(p => [p.name, p.preis, p.serie]), [['APPLE AIRPODS PRO 3', 169, 'SH920ABCDE1']]);
 });
+
+test('E-Mail als PDF: Komma als Tausendertrennung, Name über zwei Zeilen', () => {
+  const r = les(`Bettenhaus Muster GmbH\nGesendet:   Samstag, 5. September 2026 13:03\nMicrosoft Office v erhindert.\nClassic Boxspringbett Ash Grey\ngetrennt mit Matratzen × 1   CHF 5,528.00\nFix-Molton DreamStyle × 1   CHF 145.00\nZwischensumme   CHF 5,673.00`);
+  assert.equal(r.kauf, '2026-09-05');
+  assert.deepEqual(r.produkte.map(p => [p.name, p.preis]), [['Classic Boxspringbett Ash Grey getrennt mit Matratzen', 5528], ['Fix-Molton DreamStyle', 145]]);
+});
